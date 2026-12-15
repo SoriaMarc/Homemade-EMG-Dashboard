@@ -27,13 +27,6 @@ Electrodes on my forearm are connected to an EMG sensor, and the sensor is conne
 * **3 electrodes and a 3.5 mm electrode cable**: two electrodes go on the muscle (one in the middle and one at the end) and the third one is the reference, placed on a bone like the elbow.
 * **Breadboard, jumper wires and a USB cable.**
 
-### How it is connected
-* Arduino **5V** → sensor **+Vs** and ICL7660S **V+** (pin 8)
-* ICL7660S **OUT** (pin 5) → sensor **−Vs** (−5 V)
-* Arduino **GND** → sensor **GND** and ICL7660S **GND** (pin 3)
-* Sensor **SIG** → Arduino **A0**
-* C1 between ICL7660S pins 2 (+) and 4 (−), and C2 between pin 5 (−) and GND (+)
-
 Because the sensor already smooths the signal, reading it 100 times per second is enough.
 
 ## Arduino Code
