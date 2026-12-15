@@ -17,9 +17,7 @@ Electrodes on my forearm are connected to an EMG sensor, and the sensor is conne
 
 ## Circuit
 
-![Circuit diagram](./docs/circuit.svg)
-
-*Figure 1: Circuit of the homemade EMG.*
+*Photo of the circuit coming soon.*
 
 ### Components
 * **Muscle Sensor v3** (Advancer Technologies): amplifies the very small signal from the muscle, rectifies it and smooths it. Its output (SIG) goes from 0 V (relaxed) to about 5 V (strong contraction). It has a small trimmer to change the gain.
