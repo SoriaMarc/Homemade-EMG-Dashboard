@@ -37,20 +37,20 @@ void loop() {
 The project has two parts, and the code is split in two folders so it is clear who made each part:
 
 * **Made by me** ([`made_by_me/`](./made_by_me)): the hardware and the data acquisition. I set up the EMG sensor, the electrodes and the Arduino, wrote the Arduino code that reads the sensor, and wrote the Python code (with pyserial) that connects to the Arduino and reads each value.
-* **Made by Claude** ([`made_by_claude/`](./made_by_claude)): the display part. I used Claude, an AI assistant, to build the dashboard on top of my code. This includes the signal processing, the calibration, the live plots and the automatic reconnection when the USB connection drops.
+* **Made by Claude** ([`made_by_claude/`](./made_by_claude)): the display part. I used Claude, an AI assistant, to build the dashboard on top of my code. This includes the signal processing, the live plots and the automatic reconnection when the USB connection drops.
 
 ## Files
 * [**Arduino code**](./made_by_me/emg_arduino/emg_arduino.ino): Reads the sensor on pin A0 and sends the values to the computer. *(made by me)*
 * [**Sensor reading**](./made_by_me/sensor_reading.py): Python functions that connect to the Arduino and read each value. *(made by me)*
 * [**Dashboard**](./made_by_claude/dashboard.py): Window with the live plots and the activation meter. *(made by Claude)*
-* [**Signal processing**](./made_by_claude/emg_core.py): Smoothing, calibration and contraction detection. *(made by Claude)*
+* [**Signal processing**](./made_by_claude/emg_core.py): Smoothing and contraction detection. *(made by Claude)*
 
 ## How the Signal is Processed
 The values that come from the sensor are very noisy, so they go through a few steps before they are shown:
 
 1. **Raw signal:** the values sent by the Arduino, from 0 to 1023.
 2. **Smoothing:** the program calculates the RMS (root mean square) of the last 150 ms. This gives a smooth line that follows how strong the muscle is working.
-3. **Calibration:** before starting, you relax for 3 seconds and then squeeze as hard as you can for 3 seconds. After this, the muscle activity is shown as a **percentage of your own maximum** (0–100%), so it works for any person.
+3. **Percentage:** the smooth value is shown as a percentage (0–100%), where 100% is a strong contraction.
 4. **Contraction detection:** when the activity goes above 40%, it counts as a contraction. It has to go back below 25% before the next one can be counted, so one contraction is not counted twice.
 
 ## How to Use It
@@ -63,7 +63,7 @@ The values that come from the sensor are very noisy, so they go through a few st
    ```
    python made_by_claude/dashboard.py
    ```
-4. Press **C** to calibrate and **R** to start or stop a recording.
+4. Press **R** to start or stop a recording.
 
 You can also try it without the sensor with `python made_by_claude/dashboard.py --fake` and hold **SPACE** to simulate a contraction.
 

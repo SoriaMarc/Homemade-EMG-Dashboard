@@ -7,7 +7,7 @@ Real-time EMG dashboard.
     python made_by_claude/dashboard.py --port COM5
     python made_by_claude/dashboard.py --fake       # no hardware: hold SPACE to flex
 
-Keys: C = calibrate, R = start/stop recording, SPACE = flex (simulated sensor only)
+Keys: R = start/stop recording, SPACE = flex (simulated sensor only)
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ import numpy as np
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtWidgets
 
-from emg_core import (FS, ROOT, OFF_THRESHOLD, ON_THRESHOLD, Calibration, Calibrator,
+from emg_core import (FS, ROOT, OFF_THRESHOLD, ON_THRESHOLD,
                       FakeStream, Pipeline, add_stream_args, open_stream)
 
 WINDOW_S = 6                    # seconds of history shown
@@ -38,9 +38,7 @@ class Dashboard(QtWidgets.QMainWindow):
         super().__init__()
         self.stream = stream
         self.fake = isinstance(stream, FakeStream)
-        self.calib = Calibration.load()
-        self.pipe = Pipeline(self.calib or Calibration())
-        self.calibrator: Calibrator | None = None
+        self.pipe = Pipeline()
         self.flex_count = 0
         self.rate_times: deque[tuple[float, int]] = deque()
         self.rec_file = self.rec_writer = None
@@ -54,7 +52,6 @@ class Dashboard(QtWidgets.QMainWindow):
         self.setWindowTitle("EMG Live Dashboard")
         self.resize(1200, 700)
         self._build_ui()
-        self._refresh_calib_label()
 
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -69,14 +66,8 @@ class Dashboard(QtWidgets.QMainWindow):
         root.setSpacing(16)
         self.setCentralWidget(central)
 
-        # left: banner + plots
+        # left: plots
         left = QtWidgets.QVBoxLayout()
-        self.banner = QtWidgets.QLabel("")
-        self.banner.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        self.banner.setStyleSheet(f"font-size:22px; font-weight:600; color:{ACCENT};"
-                                  f"background:{PANEL}; border-radius:8px; padding:10px;")
-        self.banner.hide()
-        left.addWidget(self.banner)
 
         pg.setConfigOptions(antialias=True, background=BG, foreground=MUTED)
         self.plots = pg.GraphicsLayoutWidget()
@@ -92,7 +83,7 @@ class Dashboard(QtWidgets.QMainWindow):
         p1.hideButtons()
         self.raw_curve = p1.plot(self.t, self.raw, pen=pg.mkPen(RAW_C, width=1.2))
 
-        p2 = self.plots.addPlot(row=1, col=0, title="Muscle activation (RMS envelope, % of max)")
+        p2 = self.plots.addPlot(row=1, col=0, title="Muscle activation (RMS envelope, %)")
         p2.setYRange(0, 105, padding=0)
         p2.setXRange(self.t[0], 0, padding=0)
         p2.showGrid(x=True, y=True, alpha=0.15)
@@ -143,9 +134,7 @@ class Dashboard(QtWidgets.QMainWindow):
         self.info.setStyleSheet(f"color:{MUTED}; font-size:12px;")
         side.addWidget(self.info)
 
-        self.calib_btn = self._button("Calibrate  (C)", self.start_calibration)
         self.rec_btn = self._button("Record  (R)", self.toggle_recording)
-        side.addWidget(self.calib_btn)
         side.addWidget(self.rec_btn)
 
     def _button(self, text, slot):
@@ -163,15 +152,7 @@ class Dashboard(QtWidgets.QMainWindow):
             f"QProgressBar{{background:#0f1115; border:none; border-radius:10px;}}"
             f"QProgressBar::chunk{{background:{color}; border-radius:10px;}}")
 
-    def _refresh_calib_label(self):
-        c = self.calib
-        self.calib_text = f"rest {c.rest:.0f} · peak {c.peak:.0f}" if c else "press C to calibrate"
-
     # ----------------------------------------------------------- actions
-    def start_calibration(self):
-        self.calibrator = Calibrator()
-        self.banner.show()
-
     def toggle_recording(self):
         if self.rec_file:
             self.rec_file.close()
@@ -190,9 +171,7 @@ class Dashboard(QtWidgets.QMainWindow):
         if e.isAutoRepeat():
             return
         key = e.key()
-        if key == QtCore.Qt.Key.Key_C:
-            self.start_calibration()
-        elif key == QtCore.Qt.Key.Key_R:
+        if key == QtCore.Qt.Key.Key_R:
             self.toggle_recording()
         elif key == QtCore.Qt.Key.Key_Space and self.fake:
             self.stream.set_flex(1.0)
@@ -221,18 +200,6 @@ class Dashboard(QtWidgets.QMainWindow):
                     self.rec_writer.writerow([self.rec_index, f"{t:.3f}", x, f"{e:.2f}", f"{a:.4f}", int(f)])
                     self.rec_index += 1
 
-        if self.calibrator:
-            self.calibrator.feed(samples)
-            self.banner.setText(self.calibrator.message)
-            if self.calibrator.done:
-                if self.calibrator.result:
-                    self.calib = self.calibrator.result
-                    self.calib.save()
-                    self.pipe.set_calibration(self.calib)
-                    self._refresh_calib_label()
-                QtCore.QTimer.singleShot(1500 if self.calibrator.result else 3000, self.banner.hide)
-                self.calibrator = None
-
         # sample rate over the last second
         self.rate_times.append((now, len(samples)))
         while self.rate_times and now - self.rate_times[0][0] > 1.0:
@@ -254,7 +221,7 @@ class Dashboard(QtWidgets.QMainWindow):
         source = self.stream.description
         if getattr(self.stream, "reconnecting", False):
             source += " · reconnecting…"
-        self.info.setText(f"Source: {source}<br>Calibration: {self.calib_text}"
+        self.info.setText(f"Source: {source}"
                           f"<br>Sample rate: {rate:.0f} Hz<br>Flexes: {self.flex_count}")
 
     def closeEvent(self, e):

@@ -5,8 +5,8 @@ Building blocks for the EMG dashboard.
 
 Signal chain:
     Arduino (analogRead A0, ~100 Hz)  ->  serial line per sample
-    -> remove DC offset  ->  moving RMS (the "envelope")
-    -> normalise between the calibrated rest and peak levels (activation 0..1)
+    -> moving RMS (the "envelope")
+    -> scaled to 0..1 of FULL_SCALE (the "activation")
     -> hysteresis trigger (a "flex" event)
 
 Reading the Arduino uses connect() and read_value() from
@@ -15,17 +15,13 @@ the plots never wait for the port, and reconnects if the USB connection drops.
 """
 from __future__ import annotations
 
-import json
 import math
 import random
 import sys
 import threading
 import time
 from collections import deque
-from dataclasses import asdict, dataclass
 from pathlib import Path
-
-import numpy as np
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -36,10 +32,9 @@ FS = 100                # Hz, rate of the Arduino sketch (one sample every 10 ms
 DEFAULT_PORT = sensor_reading.port
 DEFAULT_BAUD = sensor_reading.baud
 WINDOW_MS = 150         # moving-RMS window: longer = smoother but slower to react
+FULL_SCALE = 600        # envelope level shown as 100 % (a strong contraction with this sensor)
 ON_THRESHOLD = 0.40     # activation needed to count as a flex
 OFF_THRESHOLD = 0.25    # activation must fall below this before the next flex
-
-CALIB_FILE = ROOT / "calibration.json"
 
 
 # --------------------------------------------------------------------------
@@ -188,52 +183,15 @@ def window_len(fs: float = FS, window_ms: float = WINDOW_MS) -> int:
     return max(1, round(fs * window_ms / 1000))
 
 
-def moving_rms(x, n: int) -> np.ndarray:
-    """Moving RMS of an array (same length as x, causal window of n samples)."""
-    x = np.asarray(x, dtype=float)
-    if x.size == 0:
-        return x
-    sq = np.concatenate([np.zeros(n - 1), x * x])
-    csum = np.cumsum(sq)
-    csum[n:] = csum[n:] - csum[:-n]
-    counts = np.minimum(np.arange(1, x.size + 1), n)
-    return np.sqrt(csum[n - 1:] / counts)
-
-
 class Envelope:
-    """Sample-by-sample moving RMS after removing the DC offset."""
+    """Sample-by-sample moving RMS."""
 
-    def __init__(self, fs: float = FS, window_ms: float = WINDOW_MS, offset: float = 0.0):
-        self.offset = offset
+    def __init__(self, fs: float = FS, window_ms: float = WINDOW_MS):
         self._sq: deque[float] = deque(maxlen=window_len(fs, window_ms))
 
     def update(self, x: float) -> float:
-        v = x - self.offset
-        self._sq.append(v * v)
+        self._sq.append(x * x)
         return math.sqrt(sum(self._sq) / len(self._sq))
-
-
-@dataclass
-class Calibration:
-    offset: float = 0.0   # DC level at rest (~0 for an envelope sensor, ~512 for a raw one)
-    rest: float = 0.0     # envelope level when relaxed
-    peak: float = 300.0   # envelope level during a strong contraction
-
-    def activation(self, env: float) -> float:
-        span = max(self.peak - self.rest, 1e-6)
-        return min(max((env - self.rest) / span, 0.0), 1.0)
-
-    def save(self, path: Path | None = None) -> None:
-        path = path or CALIB_FILE
-        path.write_text(json.dumps(asdict(self), indent=2))
-
-    @classmethod
-    def load(cls, path: Path | None = None) -> "Calibration | None":
-        path = path or CALIB_FILE
-        try:
-            return cls(**json.loads(path.read_text()))
-        except (OSError, ValueError, TypeError):
-            return None
 
 
 class Trigger:
@@ -253,18 +211,14 @@ class Trigger:
 
 
 class Pipeline:
-    """Envelope + calibration + trigger, fed with batches of raw samples."""
+    """Envelope + scaling + trigger, fed with batches of raw samples."""
 
-    def __init__(self, calib: Calibration, fs: float = FS, window_ms: float = WINDOW_MS):
-        self.calib = calib
-        self.env = Envelope(fs, window_ms, calib.offset)
+    def __init__(self, fs: float = FS, window_ms: float = WINDOW_MS, full_scale: float = FULL_SCALE):
+        self.env = Envelope(fs, window_ms)
+        self.full_scale = full_scale
         self.trigger = Trigger()
         self.envelope = 0.0
         self.activation = 0.0
-
-    def set_calibration(self, calib: Calibration) -> None:
-        self.calib = calib
-        self.env.offset = calib.offset
 
     @property
     def flexing(self) -> bool:
@@ -275,76 +229,9 @@ class Pipeline:
         envs, acts, flags, flexes = [], [], [], 0
         for x in samples:
             self.envelope = self.env.update(x)
-            self.activation = self.calib.activation(self.envelope)
+            self.activation = min(self.envelope / self.full_scale, 1.0)
             flexes += self.trigger.update(self.activation)
             envs.append(self.envelope)
             acts.append(self.activation)
             flags.append(self.trigger.active)
         return envs, acts, flags, flexes
-
-
-class Calibrator:
-    """
-    Guided two-step calibration: relax, then squeeze as hard as you can.
-    Feed it raw samples; when `done` is True, `result` holds the Calibration
-    (or None and `error` explains why).
-    """
-
-    STEPS = [
-        ("wait", "Get ready to RELAX", 2.0),
-        ("rest", "RELAX your muscle", 3.0),
-        ("wait", "Get ready to SQUEEZE", 2.0),
-        ("peak", "SQUEEZE as hard as you can", 3.0),
-    ]
-
-    def __init__(self, fs: float = FS, window_ms: float = WINDOW_MS):
-        self.fs, self.n = fs, window_len(fs, window_ms)
-        self.step, self.count = 0, 0
-        self.data = {"rest": [], "peak": []}
-        self.done = False
-        self.result: Calibration | None = None
-        self.error: str | None = None
-
-    @property
-    def message(self) -> str:
-        if self.done:
-            return self.error or "Calibration saved"
-        kind, text, dur = self.STEPS[self.step]
-        return f"{text}  ({max(0.0, dur - self.count / self.fs):.1f} s)"
-
-    @property
-    def phase(self) -> str:
-        return "done" if self.done else self.STEPS[self.step][0]
-
-    @property
-    def progress(self) -> float:
-        if self.done:
-            return 1.0
-        total = sum(d for _, _, d in self.STEPS) * self.fs
-        before = sum(d for _, _, d in self.STEPS[: self.step]) * self.fs
-        return (before + self.count) / total
-
-    def feed(self, samples) -> None:
-        for x in samples:
-            if self.done:
-                return
-            kind, _, dur = self.STEPS[self.step]
-            if kind in self.data:
-                self.data[kind].append(x)
-            self.count += 1
-            if self.count >= dur * self.fs:
-                self.step, self.count = self.step + 1, 0
-                if self.step == len(self.STEPS):
-                    self._finish()
-
-    def _finish(self) -> None:
-        self.done = True
-        rest = np.array(self.data["rest"], dtype=float)
-        peak = np.array(self.data["peak"], dtype=float)
-        offset = float(np.median(rest))
-        rest_env = float(np.percentile(moving_rms(rest - offset, self.n), 90))
-        peak_env = float(np.percentile(moving_rms(peak - offset, self.n), 90))
-        if peak_env < rest_env * 1.5 + 5:
-            self.error = "No clear contraction detected - check the electrodes and try again"
-            return
-        self.result = Calibration(offset=offset, rest=rest_env, peak=peak_env)
