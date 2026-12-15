@@ -2,6 +2,8 @@
 
 This repository contains a homemade EMG (electromyography) project that measures the electrical activity of my forearm muscles and shows it live on the computer. As a Biomedical Engineering student, my goal was to build a simple, low-cost biomedical device and see how a real signal from the body can be measured and processed.
 
+I did this project after taking the **Applied Electronics** and **Instrumentation and Signal Processing** classes. I found them really interesting, mostly the hardware part, so I wanted to build something real with what I learned and see it working on my own arm.
+
 ## Demo
 
 *Video coming soon: opening and closing my hand while the dashboard shows the muscle activity in real time.*
