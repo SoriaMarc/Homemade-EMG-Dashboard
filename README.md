@@ -6,7 +6,9 @@ I did this project after taking the **Applied Electronics** and **Instrumentatio
 
 ## Demo
 
-*Video coming soon: opening and closing my hand while the dashboard shows the muscle activity in real time.*
+<a href="./docs/emg_demo.mp4"><img src="./docs/emg_demo.gif" alt="EMG demo" width="360"></a>
+
+*Video 1: Opening and closing my hand while the dashboard shows the muscle activity in real time. Click on it to see the full video.*
 
 ## Project Overview
 Electrodes on my forearm are connected to an EMG sensor, and the sensor is connected to an Arduino. The Arduino reads the signal 100 times per second and sends each value to the computer through USB. A Python program receives the values, processes them and shows them on a live dashboard.
@@ -17,14 +19,19 @@ Electrodes on my forearm are connected to an EMG sensor, and the sensor is conne
 
 ## Circuit
 
-*Photo of the circuit coming soon.*
+<p>
+  <img src="./docs/circuit_top.jpg" alt="Circuit on the breadboard" width="380">
+  <img src="./docs/circuit_on_arm.jpg" alt="Electrodes on my forearm" width="380">
+</p>
+
+*Figure 1: The circuit on the breadboard (left) and the electrodes on my forearm while using it (right).*
 
 ### Components
 * **Muscle Sensor v3** (Advancer Technologies): amplifies the very small signal from the muscle, rectifies it and smooths it. Its output (SIG) goes from 0 V (relaxed) to about 5 V (strong contraction). It has a small trimmer to change the gain.
 * **Arduino Nano compatible board** (WPB102): reads the sensor output on pin A0 and sends the values to the computer by USB.
 * **ICL7660S voltage converter**: the sensor needs +5 V and −5 V, but the Arduino only gives +5 V. This chip turns the +5 V into −5 V.
 * **2 × 10 µF electrolytic capacitors**: needed by the ICL7660S to work.
-* **3 electrodes and a 3.5 mm electrode cable**: two electrodes go on the muscle (one in the middle and one at the end) and the third one is the reference, placed on a bone like the elbow.
+* **3 electrodes and a 3.5 mm electrode cable**: two electrodes go on the muscle (one in the middle and one at the end) and the third one is the reference, placed on a bony part of the arm (I put it on the wrist).
 * **Breadboard, jumper wires and a USB cable.**
 
 Because the sensor already smooths the signal, reading it 100 times per second is enough.
