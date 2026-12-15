@@ -17,7 +17,26 @@ Electrodes on my forearm are connected to an EMG sensor, and the sensor is conne
 
 ## Circuit
 
-*Circuit diagram coming soon.*
+![Circuit diagram](./docs/circuit.svg)
+
+*Figure 1: Circuit of the homemade EMG.*
+
+### Components
+* **Muscle Sensor v3** (Advancer Technologies): amplifies the very small signal from the muscle, rectifies it and smooths it. Its output (SIG) goes from 0 V (relaxed) to about 5 V (strong contraction). It has a small trimmer to change the gain.
+* **Arduino Nano compatible board** (WPB102): reads the sensor output on pin A0 and sends the values to the computer by USB.
+* **ICL7660S voltage converter**: the sensor needs +5 V and −5 V, but the Arduino only gives +5 V. This chip turns the +5 V into −5 V.
+* **2 × 10 µF electrolytic capacitors**: needed by the ICL7660S to work.
+* **3 electrodes and a 3.5 mm electrode cable**: two electrodes go on the muscle (one in the middle and one at the end) and the third one is the reference, placed on a bone like the elbow.
+* **Breadboard, jumper wires and a USB cable.**
+
+### How it is connected
+* Arduino **5V** → sensor **+Vs** and ICL7660S **V+** (pin 8)
+* ICL7660S **OUT** (pin 5) → sensor **−Vs** (−5 V)
+* Arduino **GND** → sensor **GND** and ICL7660S **GND** (pin 3)
+* Sensor **SIG** → Arduino **A0**
+* C1 between ICL7660S pins 2 (+) and 4 (−), and C2 between pin 5 (−) and GND (+)
+
+Because the sensor already smooths the signal, reading it 100 times per second is enough.
 
 ## Arduino Code
 This is the code running on the Arduino. It reads the sensor on pin A0 and sends each value to the computer every 10 ms:
